@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>正の数・負の数の計算アプリ</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Outfit:wght@400;600;800&display=swap');
+        
+        body {
+            font-family: 'Noto Sans JP', 'Outfit', sans-serif;
+            background-color: #f8fafc;
+        }
+
+        /* チームカラー */
+        .plus-team-bg { background-color: #e0f2fe; }
+        .plus-team-border { border-color: #38bdf8; }
+        .plus-team-text { color: #0284c7; }
+
+        .minus-team-bg { background-color: #ffe4e6; }
+        .minus-team-border { border-color: #fb7185; }
+        .minus-team-text { color: #e11d48; }
+
+        /* 消滅アニメーション */
+        @keyframes vanish {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.2); opacity: 0.8; filter: brightness(1.2); }
+            100% { transform: scale(0); opacity: 0; }
+        }
+        .vanish-anim {
+            animation: vanish 0.8s forwards ease-in-out;
+        }
+
+        /* 衝突（バトル相殺）アニメーション */
+        @keyframes clash-plus {
+            0% { transform: translateX(0) scale(1); opacity: 1; }
+            40% { transform: translateX(50px) scale(1.1); opacity: 1; }
+            50% { transform: translateX(50px) scale(1.3); }
+            100% { transform: translateX(50px) scale(0); opacity: 0; }
+        }
+        @keyframes clash-minus {
+            0% { transform: translateX(0) scale(1); opacity: 1; }
+            40% { transform: translateX(-50px) scale(1.1); opacity: 1; }
+            50% { transform: translateX(-50px) scale(1.3); }
+            100% { transform: translateX(-50px) scale(0); opacity: 0; }
+        }
+        .clash-plus-anim {
+            animation: clash-plus 0.8s forwards ease-in-out;
+        }
+        .clash-minus-anim {
+            animation: clash-minus 0.8s forwards ease-in-out;
+        }
+
+        /* 合流アニメーション */
+        @keyframes merge {
+            0% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0); }
+        }
+        .merge-anim {
+            animation: merge 0.5s ease-in-out;
+        }
+
+        /* パルス光（優先箇所） */
+        @keyframes target-pulse {
+            0%, 100% { box-shadow: 0 0 0 0px rgba(99, 102, 241, 0.7); }
+            50% { box-shadow: 0 0 0 8px rgba(99, 102, 241, 0); }
+        }
+        .target-active {
+            animation: target-pulse 1.5s infinite;
+        }
+
+        /* ドットの射出アニメーション */
+        @keyframes spawn-and-fly {
+            0% {
+                transform: translate(var(--start-x), var(--start-y)) scale(0.2);
+                opacity: 0;
+            }
+            30% {
+                transform: translate(var(--start-x), var(--start-y)) scale(1.4);
+                opacity: 1;
+            }
+            100% {
+                transform: translate(0, 0) scale(1);
+                opacity: 1;
+            }
+        }
+        .fly-anim {
+            animation: spawn-and-fly 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col text-slate-800">
+
+    <!-- ヘッダー -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-50">
+        <div class="max-w-4xl mx-auto px-4 py-3 flex flex-col sm:flex-row justify-between items-center gap-2">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white font-extrabold text-xl shadow-md shadow-indigo-100">
+                    ±
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 tracking-tight">正の数・負の数の計算</h1>
+                    <p class="text-xs text-slate-500">中学数学　学習支援アプリ</p>
+                </div>
+            </div>
+            <!-- モード切替タブ -->
+            <nav class="flex bg-slate-100 p-1 rounded-xl w-full sm:w-auto overflow-x-auto">
+                <button onclick="switchStage(1)" id="tab-1" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap bg-white text-indigo-600 shadow-sm">
+                    加減
+                </button>
+                <button onclick="switchStage(2)" id="tab-2" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap text-slate-600 hover:text-slate-900">
+                    乗除
+                </button>
+                <button onclick="switchStage(3)" id="tab-3" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap text-slate-600 hover:text-slate-900">
+                    指数
+                </button>
+                <button onclick="switchStage(4)" id="tab-4" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap text-slate-600 hover:text-slate-900">
+                    四則混合
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-grow max-w-4xl w-full mx-auto p-4 flex flex-col gap-6">
+
+        <!-- 単元案内カード -->
+        <div id="stage-intro" class="bg-gradient-to-r from-indigo-50 to-sky-50 border border-indigo-100 rounded-2xl p-4 flex gap-4 items-start shadow-sm">
+            <span class="text-2xl mt-0.5">💡</span>
+            <div>
+                <h2 id="stage-title" class="font-bold text-indigo-900 text-sm sm:text-base">加減（足し算・引き算）</h2>
+                <p id="stage-desc" class="text-xs sm:text-sm text-indigo-800/80 mt-1">
+                    たし算・ひき算は「プラスチーム」と「マイナスチーム」の力比べ！符号が同じなら協力、違っていればバトルになります。
+                </p>
+            </div>
+        </div>
+
+        <!-- トレーニングエリア -->
+        <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col gap-6 relative overflow-hidden">
+            <!-- 進捗度表示 -->
+            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
+                        問題 <span id="current-q-num">1</span>/5
+                    </span>
+                    <div class="flex gap-1" id="score-stars">
+                        <!-- 星マークが動的に追加される -->
+                    </div>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button onclick="shuffleAndRestart()" class="text-xs text-amber-600 hover:text-amber-800 font-bold flex items-center gap-1.5 transition-all bg-amber-50 hover:bg-amber-100 px-3 py-1.5 rounded-xl border border-amber-200">
+                        🔄 問題をシャッフル
+                    </button>
+                    <button onclick="nextProblem()" class="text-xs text-slate-500 hover:text-slate-800 font-bold flex items-center gap-1 transition-all">
+                        スキップする →
+                    </button>
+                </div>
+            </div>
+
+            <!-- 問題表示本体 -->
+            <div class="flex flex-col items-center justify-center py-6 min-h-[140px]">
+                <div id="question-container" class="text-3xl sm:text-4xl font-extrabold tracking-wide text-slate-900 flex items-center justify-center gap-2 flex-wrap">
+                    <!-- JavaScriptで問題が挿入される -->
+                </div>
+                
+                <!-- 乗除用のステップ案内 -->
+                <div id="stage2-guide" class="hidden mt-4 text-xs font-bold text-amber-600 bg-amber-50 px-3 py-1.5 rounded-full flex items-center gap-1.5 border border-amber-200">
+                    <span class="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+                    <span>ステップ1：まずは全体の「符号」を決めよう！</span>
+                </div>
+            </div>
+
+            <!-- 解答操作エリア -->
+            <div class="flex flex-col items-center justify-center border-t border-slate-100 pt-6 gap-4">
+                
+                <!-- 標準キーボード/フォーム (加減、指数、四則混合で使用) -->
+                <div id="standard-answer-form" class="w-full max-w-sm flex flex-col gap-3">
+                    <div class="flex items-center gap-2">
+                        <!-- 符号トグルボタン -->
+                        <button type="button" id="sign-toggle-btn" onclick="toggleAnswerSign()" class="w-16 h-14 border-2 border-slate-200 hover:border-slate-400 bg-slate-50 hover:bg-slate-100 text-2xl font-extrabold rounded-2xl transition-all flex items-center justify-center text-slate-700">
+                            +
+                        </button>
+                        <!-- 数値入力欄 -->
+                        <input type="number" id="numeric-answer" placeholder="数値を入力" class="flex-grow h-14 border-2 border-slate-200 focus:border-indigo-500 rounded-2xl px-4 text-center text-2xl font-extrabold outline-none transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" />
+                    </div>
+                    <button id="submit-ans-btn" onclick="checkAnswer()" class="w-full h-14 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-lg rounded-2xl shadow-lg shadow-indigo-100 hover:shadow-indigo-200 active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+                        <span>答え合わせ！</span>
+                    </button>
+                </div>
+
+                <!-- 乗除用のステップ制解答フォーム -->
+                <div id="stage2-answer-form" class="hidden w-full max-w-sm flex flex-col gap-4">
+                    <!-- ステップ1: 符号選択 -->
+                    <div id="stage2-step1" class="flex flex-col items-center gap-2">
+                        <span class="text-xs text-slate-500 font-bold">全体の符号はどっち？</span>
+                        <div class="grid grid-cols-2 gap-4 w-full">
+                            <button onclick="selectStage2Sign('+')" class="h-16 border-2 border-sky-200 hover:border-sky-400 bg-sky-50 hover:bg-sky-100 rounded-2xl text-3xl font-extrabold text-sky-600 active:scale-95 transition-all flex items-center justify-center">＋</button>
+                            <button onclick="selectStage2Sign('-')" class="h-16 border-2 border-rose-200 hover:border-rose-400 bg-rose-50 hover:bg-rose-100 rounded-2xl text-3xl font-extrabold text-rose-600 active:scale-95 transition-all flex items-center justify-center">⧿</button>
+                        </div>
+                    </div>
+
+                    <!-- ステップ2: 数値入力 -->
+                    <div id="stage2-step2" class="hidden flex-col items-center gap-2 opacity-50 pointer-events-none transition-all duration-300">
+                        <span class="text-xs text-slate-500 font-bold">あとは数字だけの計算！</span>
+                        <div class="flex items-center gap-2 w-full">
+                            <div id="stage2-selected-sign" class="w-14 h-14 rounded-2xl font-extrabold text-3xl flex items-center justify-center shadow-inner">
+                                -
+                            </div>
+                            <input type="number" id="stage2-numeric-answer" placeholder="答えの数字" class="flex-grow h-14 border-2 border-indigo-500 rounded-2xl px-4 text-center text-2xl font-extrabold outline-none transition-all" />
+                        </div>
+                        <button id="stage2-submit-btn" onclick="checkStage2Answer()" class="w-full h-14 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-lg rounded-2xl shadow-lg shadow-indigo-100 active:scale-[0.98] transition-all flex items-center justify-center gap-2 mt-2">
+                            <span>答え合わせ！</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 没入型ヒントモーダル展開ボタン -->
+                <button id="hint-trigger-btn" onclick="openHintModal()" class="flex items-center gap-2 px-6 py-3 border border-indigo-200 hover:bg-indigo-50 rounded-2xl text-xs text-indigo-600 hover:text-indigo-800 shadow-sm transition-all font-bold mt-2">
+                    <span class="text-amber-500 text-sm">💡</span>
+                    <span id="hint-btn-text">動くヒントで考え方を理解する</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Custom Notification Popup -->
+        <div id="custom-alert" class="hidden fixed top-24 left-1/2 transform -translate-x-1/2 bg-slate-900 text-white py-3 px-6 rounded-full shadow-2xl flex items-center gap-2 text-sm font-bold z-50 transition-all scale-95 opacity-0">
+            <span id="alert-icon">🎉</span>
+            <span id="alert-message">正解です！その調子！</span>
+        </div>
+    </main>
+
+    <!-- 没入型全画面ヒントモーダル -->
+    <div id="hint-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/90 backdrop-blur-md transition-all duration-300 opacity-0">
+        <div class="bg-white rounded-3xl p-6 shadow-2xl max-w-2xl w-full flex flex-col gap-5 max-h-[95vh] overflow-y-auto relative border border-slate-100">
+            
+            <!-- モーダルヘッダー -->
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-xl">💡</span>
+                    <h3 class="text-base font-extrabold text-slate-900">動くヒント（考え方のステップ解説）</h3>
+                </div>
+                <!-- 閉じるボタン -->
+                <button onclick="closeHintModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 rounded-xl text-xs font-black transition-all flex items-center gap-1">
+                    ✕ 閉じて問題に戻る
+                </button>
+            </div>
+
+            <!-- ステッププレイヤー型コントローラー -->
+            <div class="flex items-center justify-between bg-slate-50 p-3 rounded-2xl border border-slate-150">
+                <button id="prev-step-btn" onclick="hintPrevStep()" class="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl text-xs font-black text-slate-700 transition-all flex items-center gap-1 shadow-sm">
+                    ◀ 前へ戻る
+                </button>
+                <div class="flex flex-col items-center">
+                    <span id="step-indicator" class="text-xs font-black text-indigo-700">ステップ 1 / 4</span>
+                    <div class="flex gap-1.5 mt-1.5" id="step-dots-container">
+                        <!-- ステップドットを動的に表示 -->
+                    </div>
+                </div>
+                <button id="next-step-btn" onclick="hintNextStep()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-40 disabled:cursor-not-allowed rounded-xl text-xs font-black transition-all flex items-center gap-1 shadow-md shadow-indigo-100">
+                    次へ進む ▶
+                </button>
+            </div>
+
+            <!-- アニメーション表示キャンバス -->
+            <div id="animation-canvas" class="bg-slate-50/50 border border-slate-200 rounded-2xl p-4 min-h-[250px] flex flex-col justify-center items-center shadow-inner relative overflow-hidden">
+                <!-- ここに動的アニメーションが挿入される -->
+            </div>
+
+            <!-- 解説テキスト -->
+            <div id="hint-text-box" class="bg-indigo-50/70 border border-indigo-100/50 rounded-2xl p-4 text-xs sm:text-sm text-slate-700 leading-relaxed font-semibold min-h-[90px]">
+                <!-- ここに解説文が挿入される -->
+            </div>
+            
+            <!-- リプレイボタン -->
+            <div class="flex justify-end">
+                <button onclick="runHintAnimation()" class="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
+                    🔄 このステップを最初から再生
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- フッター -->
+    <footer class="bg-slate-100 border-t border-slate-200 py-6 mt-8">
+        <div class="max-w-4xl mx-auto px-4 text-center">
+            <p class="text-xs text-slate-500">
+                © 2026 中学校数学学習支援アプリ開発プロジェクト
+            </p>
+            <p class="text-[10px] text-slate-400 mt-1">
+               
+            </p>
+        </div>
+    </footer>
+
+    <!-- JavaScriptロジック -->
+    <script>
+        const state = {
+            currentStage: 1, // 1: 加減, 2: 乗除, 3: 指数, 4: 四則混合
+            problemIndex: 0,
+            score: 0,
+            answersRecord: [], // 正誤判定記録 [true, false...]
+            currentProblem: null,
+            answerSign: 1, // 1: +, -1: -
+            stage2: {
+                step: 1, // 1: 符号選択, 2: 数値入力
+                selectedSign: '' // '+' or '-'
+            },
+            hintPlayer: {
+                currentStep: 1,
+                totalSteps: 4,
+                intervalIds: [] // 動くアニメーション中のタイマーキャッシュ
+            }
+        };
+
+        // 各ステージの初期データ
+        const problemsDB = {
+            1: [
+                { id: "1-1", type: "standard", expr: "(-5) + (+3)", terms: [-5, 3], answer: -2 },
+                { id: "1-2", type: "standard", expr: "(+4) + (+2)", terms: [4, 2], answer: 6 },
+                { id: "1-3", type: "standard", expr: "(-3) + (-4)", terms: [-3, -4], answer: -7 },
+                { id: "1-4", type: "standard", expr: "(-3) + 5 - 9", terms: [-3, 5, -9], answer: -7 },
+                { id: "1-5", type: "standard", expr: "6 - 8 + 2 - 5", terms: [6, -8, 2, -5], answer: -5 }
+            ],
+            2: [
+                { id: "2-1", type: "mult", expr: "(-6) \\times (+3)", left: -6, right: 3, isMult: true, answer: -18 },
+                { id: "2-2", type: "mult", expr: "(-4) \\times (-5)", left: -4, right: -5, isMult: true, answer: 20 },
+                { id: "2-3", type: "div", expr: "(+12) \\div (-2)", left: 12, right: -2, isMult: false, answer: -6 },
+                { id: "2-4", type: "div", expr: "(-20) \\div (-4)", left: -20, right: -4, isMult: false, answer: 5 },
+                { id: "2-5", type: "mult", expr: "(-2) \\times (-3) \\times (-4)", left: -2, right: -3, extra: -4, isMult: true, answer: -24 }
+            ],
+            3: [
+                { id: "3-1", type: "power_no_paren", expr: "-3^2", base: 3, exponent: 2, hasParen: false, sign: -1, answer: -9 },
+                { id: "3-2", type: "power_with_paren", expr: "(-3)^2", base: -3, exponent: 2, hasParen: true, sign: 1, answer: 9 },
+                { id: "3-3", type: "power_with_paren_odd", expr: "(-2)^3", base: -2, exponent: 3, hasParen: true, sign: -1, answer: -8 },
+                { id: "3-4", type: "power_no_paren_even", expr: "-4^2", base: 4, exponent: 2, hasParen: false, sign: -1, answer: -16 },
+                { id: "3-5", type: "power_with_paren_even", expr: "(-1)^4", base: -1, exponent: 4, hasParen: true, sign: 1, answer: 1 }
+            ],
+            4: [
+                { 
+                    id: "4-1", 
+                    expr: "5 - (-2)^2 \\times 3", 
+                    answer: -7,
+                    parts: [
+                        { text: "5", type: "num" },
+                        { text: " - ", type: "op" },
+                        { text: "(-2)^2", type: "power", priority: 3, value: 4, stepExplanation: "まずは指数の計算をします！<br>(-2)² = (-2) × (-2) = 4 になります。" },
+                        { text: " \\times ", type: "op" },
+                        { text: "3", type: "num" }
+                    ],
+                    nextStep: {
+                        expr: "5 - 4 \\times 3",
+                        parts: [
+                            { text: "5", type: "num" },
+                            { text: " - ", type: "op" },
+                            { text: "4 \\times 3", type: "calc", priority: 2, value: 12, stepExplanation: "次はかけ算・わり算の計算です！<br>4 × 3 = 12 になります。" }
+                        ]
+                    },
+                    lastStep: {
+                        expr: "5 - 12",
+                        answer: -7,
+                        stepExplanation: "さいごは引き算です！<br>プラスチーム（5）とマイナスチーム（12）が戦います。マイナスチームが 7 だけ勝ち残るので、答えは -7 です！"
+                    }
+                },
+                {
+                    id: "4-2",
+                    expr: "6 + (-8) \\div 2",
+                    answer: 2,
+                    parts: [
+                        { text: "6", type: "num" },
+                        { text: " + ", type: "op" },
+                        { text: "(-8) \\div 2", type: "calc", priority: 2, value: -4, stepExplanation: "足し算よりも、わり算を先に計算します！<br>(-8) ÷ 2 = -4 になります。" }
+                    ],
+                    nextStep: null,
+                    lastStep: {
+                        expr: "6 + (-4)",
+                        answer: 2,
+                        stepExplanation: "さいごに足し算をします！<br>プラスチーム（6）とマイナスチーム（4）の戦いです。プラスチームが 2 勝ち残るので、答えは +2 です！"
+                    }
+                },
+                {
+                    id: "4-3",
+                    expr: "(-3)^2 + 4 \\times (-2)",
+                    answer: 1,
+                    parts: [
+                        { text: "(-3)^2", type: "power", priority: 3, value: 9, stepExplanation: "まずは一番優先順位が高い指数を計算します！<br>(-3)² = 9 になります。" },
+                        { text: " + ", type: "op" },
+                        { text: "4", type: "num" },
+                        { text: " \\times ", type: "op" },
+                        { text: "(-2)", type: "num" }
+                    ],
+                    nextStep: {
+                        expr: "9 + 4 \\times (-2)",
+                        parts: [
+                            { text: "9", type: "num" },
+                            { text: " + ", type: "op" },
+                            { text: "4 \\times (-2)", type: "calc", priority: 2, value: -8, stepExplanation: "足し算よりも、かけ算を先に計算します！<br>4 × (-2) = -8 です。" }
+                        ]
+                    },
+                    lastStep: {
+                        expr: "9 + (-8)",
+                        answer: 1,
+                        stepExplanation: "さいごに足し算です！<br>プラスチーム（9）とマイナスチーム（8）の戦い。プラスが 1 勝ち残るので、答えは +1 です！"
+                    }
+                }
+            ]
+        };
+
+        // ゼロ以外のランダムな整数を生成するヘルパー関数
+        function getRandomNonZeroInt(min, max) {
+            let val = 0;
+            while (val === 0) {
+                val = Math.floor(Math.random() * (max - min + 1)) + min;
+            }
+            return val;
+        }
+
+        // 符号付きの数式用テキストを生成するヘルパー（例: +5, -3）
+        function formatSigned(val) {
+            return val > 0 ? `+${val}` : `${val}`;
+        }
+
+        // 初項のフォーマット
+        function formatFirstTerm(val) {
+            return val > 0 ? `${val}` : `${val}`;
+        }
+
+        // 2項目以降のフォーマット
+        function formatSubsequentTerm(val) {
+            return val > 0 ? ` + ${val}` : ` - ${Math.abs(val)}`;
+        }
+
+        // デジタルドリル用のインテリジェントな問題自動生成エンジン
+        function generateRandomProblem(stage) {
+            if (stage === 1) {
+                const isThreeTerms = Math.random() < 0.4;
+                if (isThreeTerms) {
+                    const t1 = getRandomNonZeroInt(-6, 6);
+                    const t2 = getRandomNonZeroInt(-6, 6);
+                    const t3 = getRandomNonZeroInt(-6, 6);
+                    const terms = [t1, t2, t3];
+                    const sumAbs = Math.abs(t1) + Math.abs(t2) + Math.abs(t3);
+                    if (sumAbs > 15 || sumAbs < 2) {
+                        return generateRandomProblem(1); // 再試行
+                    }
+                    const expr = formatFirstTerm(t1) + formatSubsequentTerm(t2) + formatSubsequentTerm(t3);
+                    const answer = t1 + t2 + t3;
+                    return { id: "1-" + Date.now() + Math.random(), type: "standard", expr: expr, terms: terms, answer: answer };
+                } else {
+                    const t1 = getRandomNonZeroInt(-9, 9);
+                    const t2 = getRandomNonZeroInt(-9, 9);
+                    if (Math.abs(t1) + Math.abs(t2) > 15 || t1 + t2 === 0) {
+                        return generateRandomProblem(1); // 再試行
+                    }
+                    const expr = `(${formatSigned(t1)}) + (${formatSigned(t2)})`;
+                    const answer = t1 + t2;
+                    return { id: "1-" + Date.now() + Math.random(), type: "standard", expr: expr, terms: [t1, t2], answer: answer };
+                }
+            } else if (stage === 2) {
+                const isMult = Math.random() < 0.5;
+                const isThreeTerms = Math.random() < 0.2; // A × B × C
+                if (isThreeTerms) {
+                    const t1 = getRandomNonZeroInt(-4, 4);
+                    const t2 = getRandomNonZeroInt(-4, 4);
+                    const t3 = getRandomNonZeroInt(-4, 4);
+                    const answer = t1 * t2 * t3;
+                    const expr = `(${formatSigned(t1)}) \\times (${formatSigned(t2)}) \\times (${formatSigned(t3)})`;
+                    return { id: "2-" + Date.now(), type: "mult", expr: expr, left: t1, right: t2, extra: t3, isMult: true, answer: answer };
+                } else {
+                    if (isMult) {
+                        const t1 = getRandomNonZeroInt(-9, 9);
+                        const t2 = getRandomNonZeroInt(-9, 9);
+                        const answer = t1 * t2;
+                        const expr = `(${formatSigned(t1)}) \\times (${formatSigned(t2)})`;
+                        return { id: "2-" + Date.now(), type: "mult", expr: expr, left: t1, right: t2, isMult: true, answer: answer };
+                    } else {
+                        const t2 = getRandomNonZeroInt(-9, 9); // 除数
+                        const answer = getRandomNonZeroInt(-9, 9); // 商
+                        const t1 = answer * t2; // 被除数（割り切れるように設定）
+                        const expr = `(${formatSigned(t1)}) \\div (${formatSigned(t2)})`;
+                        return { id: "2-" + Date.now(), type: "div", expr: expr, left: t1, right: t2, isMult: false, answer: answer };
+                    }
+                }
+            } else if (stage === 3) {
+                const hasParen = Math.random() < 0.5;
+                const baseVal = getRandomNonZeroInt(2, 5);
+                const exponent = Math.random() < 0.3 ? 3 : 2;
+                let expr = "";
+                let answer = 0;
+                if (hasParen) {
+                    expr = `(-${baseVal})^${exponent}`;
+                    answer = Math.pow(-baseVal, exponent);
+                } else {
+                    expr = `-${baseVal}^${exponent}`;
+                    answer = -Math.pow(baseVal, exponent);
+                }
+                return {
+                    id: "3-" + Date.now(),
+                    type: hasParen ? "power_with_paren" : "power_no_paren",
+                    expr: expr,
+                    base: -baseVal,
+                    exponent: exponent,
+                    hasParen: hasParen,
+                    sign: hasParen ? (exponent % 2 === 0 ? 1 : -1) : -1,
+                    answer: answer
+                };
+            } else if (stage === 4) {
+                // 四則混合：綺麗な整数になるテンプレート定義
+                const templates = [
+                    function() {
+                        const B = getRandomNonZeroInt(2, 3);
+                        const C = getRandomNonZeroInt(2, 4);
+                        const A = getRandomNonZeroInt(1, 10);
+                        const bPow = B * B;
+                        const bPowTimesC = bPow * C;
+                        const answer = A - bPowTimesC;
+                        return {
+                            id: "4-" + Date.now(),
+                            expr: `${A} - (-${B})^2 \\times ${C}`,
+                            answer: answer,
+                            parts: [
+                                { text: `${A}`, type: "num" },
+                                { text: " - ", type: "op" },
+                                { text: `(-${B})^2`, type: "power", priority: 3, value: bPow, stepExplanation: `まずは指数の計算をします！<br>(-${B})² = (-${B}) × (-${B}) = ${bPow} になります。` },
+                                { text: " \\times ", type: "op" },
+                                { text: `${C}`, type: "num" }
+                            ],
+                            nextStep: {
+                                expr: `${A} - ${bPow} \\times ${C}`,
+                                parts: [
+                                    { text: `${A}`, type: "num" },
+                                    { text: " - ", type: "op" },
+                                    { text: `${bPow} \\times ${C}`, type: "calc", priority: 2, value: bPowTimesC, stepExplanation: `次はかけ算・わり算の計算です！<br>${bPow} × ${C} = ${bPowTimesC} になります。` }
+                                ]
+                            },
+                            lastStep: {
+                                expr: `${A} - ${bPowTimesC}`,
+                                answer: answer,
+                                stepExplanation: `さいごは引き算です！<br>プラスチーム（${A}）とマイナスチーム（${bPowTimesC}）が戦います。マイナスチームが ${Math.abs(answer)} だけ勝ち残るので、答えは ${answer} です！`
+                            }
+                        };
+                    },
+                    function() {
+                        const C = getRandomNonZeroInt(2, 4);
+                        const quotient = getRandomNonZeroInt(-5, 5);
+                        const B_signed = quotient * C;
+                        const A = getRandomNonZeroInt(2, 10);
+                        const answer = A + quotient;
+                        const bText = B_signed < 0 ? `(${B_signed})` : `${B_signed}`;
+                        return {
+                            id: "4-" + Date.now(),
+                            expr: `${A} + ${bText} \\div ${C}`,
+                            answer: answer,
+                            parts: [
+                                { text: `${A}`, type: "num" },
+                                { text: " + ", type: "op" },
+                                { text: `${bText} \\div ${C}`, type: "calc", priority: 2, value: quotient, stepExplanation: `足し算よりも、わり算を先に計算します！<br>${bText} ÷ ${C} = ${quotient} になります。` }
+                            ],
+                            nextStep: null,
+                            lastStep: {
+                                expr: `${A} + (${quotient})`,
+                                answer: answer,
+                                stepExplanation: `さいごに足し算をします！<br>プラスチーム（${A}）とマイナスチーム（${Math.abs(quotient)}）の戦いです。答えは ${answer} です！`
+                            }
+                        };
+                    }
+                ];
+                const randomTemplate = templates[Math.floor(Math.random() * templates.length)];
+                return randomTemplate();
+            }
+        }
+
+        window.onload = function() {
+            initApp();
+        };
+
+        function initApp() {
+            state.problemIndex = 0;
+            state.score = 0;
+            state.answersRecord = [];
+            shuffleAndRestart(true);
+            lucide.createIcons();
+        }
+
+        function shuffleAndRestart(isSilent = false) {
+            const generated = [];
+            for (let i = 0; i < 5; i++) {
+                generated.push(generateRandomProblem(state.currentStage));
+            }
+            problemsDB[state.currentStage] = generated;
+            
+            state.problemIndex = 0;
+            state.score = 0;
+            state.answersRecord = [];
+            
+            loadProblem();
+            
+            if (state.currentStage === 2) {
+                showStage2Form();
+            } else {
+                showStandardForm();
+            }
+            
+            if (!isSilent) {
+                showAlert("新しい問題を5問、新しくシャッフルしました！", "🔄");
+            }
+        }
+
+        function switchStage(stageNum) {
+            state.currentStage = stageNum;
+            shuffleAndRestart(true);
+            
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('bg-white', 'text-indigo-600', 'shadow-sm');
+                btn.classList.add('text-slate-600', 'hover:text-slate-900');
+            });
+            const activeTab = document.getElementById(`tab-${stageNum}`);
+            if (activeTab) {
+                activeTab.classList.remove('text-slate-600', 'hover:text-slate-900');
+                activeTab.classList.add('bg-white', 'text-indigo-600', 'shadow-sm');
+            }
+
+            const title = document.getElementById('stage-title');
+            const desc = document.getElementById('stage-desc');
+            
+            if (stageNum === 1) {
+                title.innerText = "加減（足し算・引き算）";
+                desc.innerText = "たし算・ひき算は「プラスチーム」と「マイナスチーム」の力比べ！符号が同じなら協力（足し合わせ）、違っていればバトル（引き算）になります。";
+            } else if (stageNum === 2) {
+                title.innerText = "乗除（かけ算・わり算）";
+                desc.innerText = "かけ算・わり算は「まず全体の符号を決めて、そのあと数字だけの計算をする」のが鉄則！符号を先決めすることで計算ミスを劇減させます。";
+            } else if (stageNum === 3) {
+                title.innerText = "指数（累乗）";
+                desc.innerText = "指数は「物理的に一番近くのモノに影響する」のがルール！カッコがない場合と、カッコがついている場合の違いを視覚的にマスターしよう。";
+            } else if (stageNum === 4) {
+                title.innerText = "四則混合の計算";
+                desc.innerText = "いろいろな計算が混ざっているときは、優先順位が高いところ（指数 ➔ かけ算・わり算 ➔ たし算・ひき算）から順にパーツを選んでシンプルにしていこう！";
+            }
+
+            closeHintModal();
+        }
+
+        function showStandardForm() {
+            document.getElementById('standard-answer-form').classList.remove('hidden');
+            document.getElementById('stage2-answer-form').classList.add('hidden');
+            document.getElementById('stage2-guide').classList.add('hidden');
+        }
+
+        function showStage2Form() {
+            document.getElementById('standard-answer-form').classList.add('hidden');
+            document.getElementById('stage2-answer-form').classList.remove('hidden');
+            document.getElementById('stage2-guide').classList.remove('hidden');
+            
+            state.stage2.step = 1;
+            state.stage2.selectedSign = '';
+            document.getElementById('stage2-step1').classList.remove('hidden');
+            document.getElementById('stage2-step2').classList.add('hidden');
+            document.getElementById('stage2-step2').classList.add('opacity-50', 'pointer-events-none');
+            document.getElementById('stage2-numeric-answer').value = '';
+            document.getElementById('stage2-guide').innerText = "ステップ1：まずは全体の「符号」を決めよう！";
+        }
+
+        function resetInputs() {
+            state.answerSign = 1;
+            document.getElementById('sign-toggle-btn').innerText = "+";
+            document.getElementById('sign-toggle-btn').className = "w-16 h-14 border-2 border-slate-200 hover:border-slate-400 bg-slate-50 hover:bg-slate-100 text-2xl font-extrabold rounded-2xl transition-all flex items-center justify-center text-slate-700";
+            document.getElementById('numeric-answer').value = "";
+            
+            if (state.currentStage === 2) {
+                showStage2Form();
+            }
+        }
+
+        function toggleAnswerSign() {
+            state.answerSign *= -1;
+            const btn = document.getElementById('sign-toggle-btn');
+            if (state.answerSign === 1) {
+                btn.innerText = "+";
+                btn.className = "w-16 h-14 border-2 border-slate-200 hover:border-indigo-400 bg-slate-50 hover:bg-slate-100 text-2xl font-extrabold rounded-2xl transition-all flex items-center justify-center text-slate-700";
+            } else {
+                btn.innerText = "⧿";
+                btn.className = "w-16 h-14 border-2 border-rose-300 hover:border-rose-400 bg-rose-50 hover:bg-rose-100 text-2xl font-extrabold rounded-2xl transition-all flex items-center justify-center text-rose-600";
+            }
+        }
+
+        function drawStars() {
+            const container = document.getElementById('score-stars');
+            container.innerHTML = '';
+            for (let i = 0; i < 5; i++) {
+                const star = document.createElement('span');
+                if (i < state.answersRecord.length) {
+                    if (state.answersRecord[i]) {
+                        star.innerHTML = "⭐";
+                    } else {
+                        star.innerHTML = "❌";
+                    }
+                } else {
+                    star.innerHTML = "⚪";
+                }
+                star.className = "text-sm";
+                container.appendChild(star);
+            }
+        }
+
+        function loadProblem() {
+            const list = problemsDB[state.currentStage];
+            state.currentProblem = list[state.problemIndex];
+            
+            document.getElementById('current-q-num').innerText = state.problemIndex + 1;
+            drawStars();
+            resetInputs();
+
+            const container = document.getElementById('question-container');
+            container.innerHTML = '';
+
+            const cleanExpr = formatMathString(state.currentProblem.expr);
+            container.innerHTML = `<span class="text-slate-900 px-4 py-2 font-black tracking-wider">${cleanExpr} = ?</span>`;
+        }
+
+        function formatMathString(str) {
+            return str
+                .replace(/\\times/g, ' × ')
+                .replace(/\\div/g, ' ÷ ')
+                .replace(/\^2/g, '²')
+                .replace(/\^3/g, '³')
+                .replace(/\^4/g, '⁴');
+        }
+
+        function selectStage2Sign(sign) {
+            state.stage2.selectedSign = sign;
+            showAlert(`符号を 「 ${sign} ] に決定しました！`, "🔒");
+            
+            const signContainer = document.getElementById('stage2-selected-sign');
+            signContainer.innerText = sign;
+            if (sign === '+') {
+                signContainer.className = "w-14 h-14 rounded-2xl font-extrabold text-3xl flex items-center justify-center bg-sky-50 text-sky-600 border border-sky-300 shadow-inner";
+            } else {
+                signContainer.className = "w-14 h-14 rounded-2xl font-extrabold text-3xl flex items-center justify-center bg-rose-50 text-rose-600 border border-rose-300 shadow-inner";
+            }
+
+            state.stage2.step = 2;
+            document.getElementById('stage2-step2').classList.remove('hidden');
+            setTimeout(() => {
+                document.getElementById('stage2-step2').classList.remove('opacity-50', 'pointer-events-none');
+                document.getElementById('stage2-numeric-answer').focus();
+            }, 50);
+
+            document.getElementById('stage2-guide').innerText = "ステップ2：符号はロックされたよ！数字の計算をしてね。";
+        }
+
+        function checkStage2Answer() {
+            const numVal = parseInt(document.getElementById('stage2-numeric-answer').value);
+            if (isNaN(numVal)) {
+                showAlert("答えの数値を入力してください！", "📝");
+                return;
+            }
+
+            const signFactor = state.stage2.selectedSign === '-' ? -1 : 1;
+            const finalAnswer = signFactor * numVal;
+
+            processCheckAnswer(finalAnswer);
+        }
+
+        function checkAnswer() {
+            const numInput = document.getElementById('numeric-answer').value;
+            if (numInput === "") {
+                showAlert("答えの数値を入力してください！", "📝");
+                return;
+            }
+
+            const numVal = parseInt(numInput);
+            const finalAnswer = state.answerSign * numVal;
+
+            processCheckAnswer(finalAnswer);
+        }
+
+        function processCheckAnswer(userAns) {
+            let correct = false;
+            correct = (userAns === state.currentProblem.answer);
+
+            state.answersRecord.push(correct);
+            drawStars();
+
+            if (correct) {
+                state.score++;
+                showAlert("大正解！すばらしい計算力です！", "🎉");
+                showCelebration();
+            } else {
+                const correctAnswerText = state.currentProblem.answer;
+                showAlert(`おしい！正解は 「 ${correctAnswerText} 」 でした。`, "😢");
+                
+                setTimeout(() => {
+                    openHintModal();
+                }, 800);
+            }
+
+            const nextBtn = document.createElement('button');
+            nextBtn.id = "next-step-loader";
+            nextBtn.className = "w-full h-14 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-lg rounded-2xl shadow-lg shadow-emerald-100 flex items-center justify-center gap-2 mt-4 animate-bounce";
+            nextBtn.innerHTML = "<span>次の問題へ進む ➔</span>";
+            nextBtn.onclick = nextProblem;
+            
+            const standardForm = document.getElementById('standard-answer-form');
+            const stage2Form = document.getElementById('stage2-answer-form');
+
+            if (state.currentStage === 2) {
+                stage2Form.appendChild(nextBtn);
+                document.getElementById('stage2-submit-btn').disabled = true;
+            } else {
+                standardForm.appendChild(nextBtn);
+                document.getElementById('submit-ans-btn').disabled = true;
+            }
+        }
+
+        function nextProblem() {
+            const loader = document.getElementById('next-step-loader');
+            if (loader) loader.remove();
+
+            document.querySelectorAll('button').forEach(b => b.disabled = false);
+
+            state.problemIndex++;
+            if (state.problemIndex >= 5) {
+                showStageSummary();
+            } else {
+                loadProblem();
+            }
+        }
+
+        function showStageSummary() {
+            const container = document.getElementById('question-container');
+            container.innerHTML = `
+                <div class="text-center p-4">
+                    <h3 class="text-2xl font-bold text-indigo-900">トレーニングクリア！</h3>
+                    <p class="text-sm text-slate-500 mt-2">5問中 ${state.score} 問正解できました！</p>
+                    <button onclick="restartStage()" class="mt-4 px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl shadow-md">
+                        もう一度挑戦する
+                    </button>
+                </div>
+            `;
+            document.getElementById('standard-answer-form').classList.add('hidden');
+            document.getElementById('stage2-answer-form').classList.add('hidden');
+            document.getElementById('stage2-guide').classList.add('hidden');
+            document.getElementById('hint-trigger-btn').classList.add('hidden');
+        }
+
+        function restartStage() {
+            document.getElementById('hint-trigger-btn').classList.remove('hidden');
+            switchStage(state.currentStage);
+        }
+
+        function showAlert(message, icon = "🎉") {
+            const alertBox = document.getElementById('custom-alert');
+            const alertMsg = document.getElementById('alert-message');
+            const alertIcon = document.getElementById('alert-icon');
+
+            alertIcon.innerText = icon;
+            alertMsg.innerText = message;
+
+            alertBox.classList.remove('hidden');
+            setTimeout(() => {
+                alertBox.classList.remove('scale-95', 'opacity-0');
+                alertBox.classList.add('scale-100', 'opacity-100');
+            }, 10);
+
+            setTimeout(() => {
+                alertBox.classList.remove('scale-100', 'opacity-100');
+                alertBox.classList.add('scale-95', 'opacity-0');
+                setTimeout(() => {
+                    alertBox.classList.add('hidden');
+                }, 300);
+            }, 3500);
+        }
+
+        function showCelebration() {
+            const mainCard = document.querySelector('main > div');
+            mainCard.classList.add('ring-4', 'ring-emerald-400');
+            setTimeout(() => {
+                mainCard.classList.remove('ring-4', 'ring-emerald-400');
+            }, 1000);
+        }
+
+        function openHintModal() {
+            const modal = document.getElementById('hint-modal');
+            modal.classList.remove('hidden');
+            
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modal.classList.add('opacity-100');
+            }, 10);
+
+            document.body.style.overflow = 'hidden';
+
+            state.hintPlayer.currentStep = 1;
+            renderStepPlayer();
+        }
+
+        function closeHintModal() {
+            const modal = document.getElementById('hint-modal');
+            clearAllHintTimers();
+            
+            modal.classList.remove('opacity-100');
+            modal.classList.add('opacity-0');
+            
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+
+            document.body.style.overflow = '';
+        }
+
+        function clearAllHintTimers() {
+            state.hintPlayer.intervalIds.forEach(id => {
+                clearTimeout(id);
+                clearInterval(id);
+            });
+            state.hintPlayer.intervalIds = [];
+        }
+
+        function renderStepPlayer() {
+            clearAllHintTimers();
+            
+            const current = state.hintPlayer.currentStep;
+            const total = state.hintPlayer.totalSteps;
+
+            document.getElementById('prev-step-btn').disabled = (current === 1);
+            document.getElementById('next-step-btn').disabled = (current === total);
+
+            document.getElementById('step-indicator').innerText = `ステップ ${current} / ${total}`;
+
+            const dotsContainer = document.getElementById('step-dots-container');
+            dotsContainer.innerHTML = '';
+            for (let i = 1; i <= total; i++) {
+                const dot = document.createElement('span');
+                dot.className = `w-2.5 h-2.5 rounded-full border transition-all duration-300 ${i === current ? 'bg-indigo-600 border-indigo-600 scale-125' : 'bg-slate-200 border-slate-300'}`;
+                dotsContainer.appendChild(dot);
+            }
+
+            runHintAnimation();
+        }
+
+        function hintNextStep() {
+            if (state.hintPlayer.currentStep < state.hintPlayer.totalSteps) {
+                state.hintPlayer.currentStep++;
+                renderStepPlayer();
+            }
+        }
+
+        function hintPrevStep() {
+            if (state.hintPlayer.currentStep > 1) {
+                state.hintPlayer.currentStep--;
+                renderStepPlayer();
+            }
+        }
+
+        function runHintAnimation() {
+            const canvas = document.getElementById('animation-canvas');
+            const textBox = document.getElementById('hint-text-box');
+            canvas.innerHTML = '';
+            textBox.innerHTML = '';
+
+            const prob = state.currentProblem;
+            const step = state.hintPlayer.currentStep;
+
+            if (state.currentStage === 1) {
+                renderStage1Step(prob, step, canvas, textBox);
+            } else if (state.currentStage === 2) {
+                renderStage2Step(prob, step, canvas, textBox);
+            } else if (state.currentStage === 3) {
+                renderStage3Step(prob, step, canvas, textBox);
+            } else if (state.currentStage === 4) {
+                renderStage4Step(prob, step, canvas, textBox);
+            }
+        }
+
+        function renderStage1Step(prob, step, canvas, textBox) {
+            const terms = prob.terms;
+
+            let termsHeaderHTML = `<div class="flex gap-2 items-center justify-center bg-slate-100 p-2.5 rounded-xl border border-slate-200 w-full mb-2 flex-wrap">`;
+            terms.forEach((t, idx) => {
+                const isPlus = t > 0;
+                const signStr = isPlus ? '+' : '⧿';
+                const formattedNum = `${signStr}${Math.abs(t)}`;
+                termsHeaderHTML += `<span id="term-${idx}" class="px-3 py-1 font-black text-sm rounded-lg shadow-sm border bg-white flex items-center gap-1 transition-all duration-300">${formattedNum}</span>`;
+                if (idx < terms.length - 1) {
+                    termsHeaderHTML += `<span class="text-slate-400 text-xs">,</span>`;
+                }
+            });
+            termsHeaderHTML += `</div>`;
+
+            const field = document.createElement('div');
+            field.className = "w-full flex flex-col gap-4 items-center";
+            field.innerHTML = `
+                ${termsHeaderHTML}
+                <div class="grid grid-cols-2 gap-4 w-full max-w-md relative">
+                    <div id="plus-fort" class="border-2 border-dashed border-sky-300 rounded-2xl p-3 min-h-[100px] flex flex-col items-center plus-team-bg">
+                        <span class="text-xs font-black text-sky-600 mb-2">➕ プラス 陣地</span>
+                        <div id="plus-soldiers" class="flex flex-wrap gap-1 justify-center"></div>
+                    </div>
+                    <div id="minus-fort" class="border-2 border-dashed border-rose-300 rounded-2xl p-3 min-h-[100px] flex flex-col items-center minus-team-bg">
+                        <span class="text-xs font-black text-rose-600 mb-2">➖ マイナス 陣地</span>
+                        <div id="minus-soldiers" class="flex flex-wrap gap-1 justify-center"></div>
+                    </div>
+                </div>
+            `;
+            canvas.appendChild(field);
+
+            const plusContainer = document.getElementById('plus-soldiers');
+            const minusContainer = document.getElementById('minus-soldiers');
+
+            if (step === 1) {
+                textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ1: チーム分けの準備】</span><br>数式を、符号（＋・⧿）のついた「項（こう）」というパーツに分けて考えます！<br>上のカードのように、この式は <span class="font-extrabold text-indigo-600">${terms.map(t => (t > 0 ? '+' : '⧿') + Math.abs(t)).join(' , ')}</span> にチーム分けができます。`;
+            } 
+            else if (step === 2) {
+                textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ2: チームメンバー出現！】</span><br>それぞれの「項」の数字にあわせて、ドット（メンバー）が生まれます！<br>ドットが上から下のお城（陣地）に向かってこぼれ落ちるように出現します。`;
+
+                let currentTermIdx = 0;
+
+                function spawnNextTerm() {
+                    if (currentTermIdx >= terms.length) return;
+
+                    const val = terms[currentTermIdx];
+                    const count = Math.abs(val);
+                    const isPlus = val > 0;
+                    const termEl = document.getElementById(`term-${currentTermIdx}`);
+
+                    if (isPlus) {
+                        termEl.className = "px-3 py-1 font-black text-sm rounded-lg shadow-sm border bg-sky-500 text-white scale-110 ring-2 ring-sky-300 transition-all duration-300";
+                    } else {
+                        termEl.className = "px-3 py-1 font-black text-sm rounded-lg shadow-sm border bg-rose-500 text-white scale-110 ring-2 ring-rose-300 transition-all duration-300";
+                    }
+
+                    let dotIndex = 0;
+                    const spawnInterval = setInterval(() => {
+                        if (dotIndex < count) {
+                            const sol = document.createElement('div');
+                            sol.className = `w-6 h-6 rounded-full flex items-center justify-center font-black text-[11px] text-white shadow-sm opacity-0`;
+                            sol.innerText = isPlus ? '+' : '⧿';
+                            
+                            if (isPlus) {
+                                plusContainer.appendChild(sol);
+                            } else {
+                                minusContainer.appendChild(sol);
+                            }
+
+                            const termRect = termEl.getBoundingClientRect();
+                            const solRect = sol.getBoundingClientRect();
+
+                            const diffX = termRect.left + (termRect.width / 2) - (solRect.left + (solRect.width / 2));
+                            const diffY = termRect.top + (termRect.height / 2) - (solRect.top + (solRect.height / 2));
+
+                            sol.style.setProperty('--start-x', `${diffX}px`);
+                            sol.style.setProperty('--start-y', `${diffY}px`);
+                            sol.classList.remove('opacity-0');
+                            sol.classList.add('fly-anim', isPlus ? 'bg-sky-500' : 'bg-rose-500');
+
+                            dotIndex++;
+                        } else {
+                            clearInterval(spawnInterval);
+                            
+                            const timerId = setTimeout(() => {
+                                termEl.className = "px-3 py-1 font-black text-sm rounded-lg shadow-sm border bg-slate-200 text-slate-500 flex items-center gap-1 opacity-50";
+                                currentTermIdx++;
+                                spawnNextTerm();
+                            }, 500);
+                            state.hintPlayer.intervalIds.push(timerId);
+                        }
+                    }, 200);
+                    state.hintPlayer.intervalIds.push(spawnInterval);
+                }
+
+                spawnNextTerm();
+            } 
+            else if (step === 3) {
+                terms.forEach(term => {
+                    const count = Math.abs(term);
+                    const isPlus = term > 0;
+                    for (let i = 0; i < count; i++) {
+                        const sol = document.createElement('div');
+                        sol.className = `w-6 h-6 rounded-full flex items-center justify-center font-black text-[11px] text-white shadow-sm ${isPlus ? 'bg-sky-500' : 'bg-rose-500'}`;
+                        sol.innerText = isPlus ? '+' : '⧿';
+                        if (isPlus) plusContainer.appendChild(sol);
+                        else minusContainer.appendChild(sol);
+                    }
+                });
+
+                const plusSoldiers = Array.from(plusContainer.children);
+                const minusSoldiers = Array.from(minusContainer.children);
+                const totalPlus = plusSoldiers.length;
+                const totalMinus = minusSoldiers.length;
+
+                if (totalPlus > 0 && totalMinus > 0) {
+                    textBox.innerHTML = `<span class="font-bold text-rose-600">【ステップ3: 異符号の相殺バトル】</span><br>プラスチームとマイナスチーム、それぞれ敵同士なので、1対1で正面衝突します！お互い打ち消しあって（ガチャンと当たって）消えていきます。`;
+                    
+                    let fightIndex = 0;
+                    const maxFight = Math.min(totalPlus, totalMinus);
+
+                    const fightInterval = setInterval(() => {
+                        if (fightIndex < maxFight) {
+                            const pSol = plusSoldiers[fightIndex];
+                            const mSol = minusSoldiers[fightIndex];
+                            
+                            pSol.classList.add('clash-plus-anim');
+                            mSol.classList.add('clash-minus-anim');
+
+                            const clashTimer = setTimeout(() => {
+                                pSol.innerText = '💥';
+                                mSol.innerText = '💥';
+                                pSol.style.backgroundColor = '#fbbf24';
+                                mSol.style.backgroundColor = '#fbbf24';
+                            }, 320);
+                            state.hintPlayer.intervalIds.push(clashTimer);
+
+                            const removeTimer = setTimeout(() => {
+                                pSol.remove();
+                                mSol.remove();
+                            }, 800);
+                            state.hintPlayer.intervalIds.push(removeTimer);
+
+                            fightIndex++;
+                        } else {
+                            clearInterval(fightInterval);
+                        }
+                    }, 800);
+                    state.hintPlayer.intervalIds.push(fightInterval);
+
+                } else {
+                    textBox.innerHTML = `<span class="font-bold text-emerald-600">【ステップ3: 同符号の合流】</span><br>すべてのメンバーが同じチームです！敵がいないのでバトルは起きず、全員が合流して協力（たし算）します。`;
+                    const activeSoldiers = totalPlus > 0 ? plusSoldiers : minusSoldiers;
+
+                    activeSoldiers.forEach((sol, i) => {
+                        const mergeTimer = setTimeout(() => {
+                            sol.classList.add('merge-anim');
+                        }, i * 150);
+                        state.hintPlayer.intervalIds.push(mergeTimer);
+                    });
+                }
+            } 
+            else if (step === 4) {
+                terms.forEach(term => {
+                    const count = Math.abs(term);
+                    const isPlus = term > 0;
+                    for (let i = 0; i < count; i++) {
+                        const sol = document.createElement('div');
+                        sol.className = `w-6 h-6 rounded-full flex items-center justify-center font-black text-[11px] text-white shadow-sm ${isPlus ? 'bg-sky-500' : 'bg-rose-500'}`;
+                        sol.innerText = isPlus ? '+' : '⧿';
+                        if (isPlus) plusContainer.appendChild(sol);
+                        else minusContainer.appendChild(sol);
+                    }
+                });
+
+                const plusSoldiers = Array.from(plusContainer.children);
+                const minusSoldiers = Array.from(minusContainer.children);
+                const totalPlus = plusSoldiers.length;
+                const totalMinus = minusSoldiers.length;
+
+                if (totalPlus > 0 && totalMinus > 0) {
+                    const fightIndex = Math.min(totalPlus, totalMinus);
+                    
+                    for (let i = 0; i < fightIndex; i++) {
+                        plusSoldiers[i].remove();
+                        minusSoldiers[i].remove();
+                    }
+
+                    const remainingCount = Math.abs(totalPlus - totalMinus);
+                    const winnerTeam = totalPlus > totalMinus ? 'プラス' : 'マイナス';
+                    const winnerSign = totalPlus > totalMinus ? '+' : '-';
+                    const winnerTextClass = totalPlus > totalMinus ? 'text-sky-600' : 'text-rose-600';
+
+                    textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ4: 生き残りの判定】</span><br>バトル終了！ 1対1で引き算をした結果、数の大きかった <span class="${winnerTextClass} font-black">${winnerTeam}チームが ${remainingCount}名 勝ち残りました！</span><br>したがって、答えは <span class="text-lg font-black ${winnerTextClass}">${winnerSign}${remainingCount}</span> になります！`;
+                } else {
+                    const totalPower = totalPlus > 0 ? totalPlus : totalMinus;
+                    const teamName = totalPlus > 0 ? 'プラス' : 'マイナス';
+                    const teamSign = totalPlus > 0 ? '+' : '-';
+                    const teamColorClass = totalPlus > 0 ? 'text-sky-600' : 'text-rose-600';
+
+                    textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ4: 合流完了の判定】</span><br>戦いは発生せず、全員同じチームで固まっています。絶対値の合計は ${totalPower}人 です！<br>したがって、そのままチームの符号をつけて、答えは <span class="text-lg font-black ${teamColorClass}">${teamSign}${totalPower}</span> になります！`;
+                }
+            }
+        }
+
+        function renderStage2Step(prob, step, canvas, textBox) {
+            const isMult = prob.isMult;
+            const signLeft = prob.left < 0 ? '-' : '+';
+            const signRight = prob.right < 0 ? '-' : '+';
+            
+            let minusCount = 0;
+            if (prob.left < 0) minusCount++;
+            if (prob.right < 0) minusCount++;
+            if (prob.extra && prob.extra < 0) minusCount++;
+
+            const rawExprHtml = `(${signLeft}${Math.abs(prob.left)}) ${isMult ? '×' : '÷'} (${signRight}${Math.abs(prob.right)})` + (prob.extra ? ` × (${prob.extra < 0 ? '-' : '+'}${Math.abs(prob.extra)})` : '');
+
+            canvas.innerHTML = `
+                <div class="flex flex-col items-center gap-4 w-full">
+                    <div id="expr-highlight" class="text-xl sm:text-2xl font-black text-slate-800 tracking-wider">
+                        ${rawExprHtml}
+                    </div>
+                </div>
+            `;
+
+            const exprEl = document.getElementById('expr-highlight');
+
+            if (step === 1) {
+                let formattedHtml = `(<span class="text-rose-500 font-black px-1">${signLeft}</span>${Math.abs(prob.left)}) ${isMult ? '×' : '÷'} (<span class="text-rose-500 font-black px-1">${signRight}</span>${Math.abs(prob.right)})`;
+                if (prob.extra) {
+                    const extraSign = prob.extra < 0 ? '-' : '+';
+                    formattedHtml += ` × (<span class="text-rose-500 font-black px-1">${extraSign}</span>${Math.abs(prob.extra)})`;
+                }
+                exprEl.innerHTML = formattedHtml;
+
+                textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ1: 符号ルール判定】</span><br>かけ算・わり算は「式全体にマイナス（⧿）がいくつあるか」をチェックします。<br>この問題にはマイナスが <span class="text-rose-600 font-bold">${minusCount}個</span> あります。`;
+            } 
+            else if (step === 2) {
+                const finalSign = minusCount % 2 === 0 ? '+' : '-';
+                exprEl.innerHTML = `<span class="bg-indigo-600 text-white px-2.5 py-1 rounded-xl text-sm font-black mr-2">符号決定</span><span class="text-indigo-600 font-black text-3xl">${finalSign}</span>`;
+
+                textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ2: 全体の符号を確定】</span><br>マイナスの個数による絶対ルール：<br>・マイナスが <span class="font-bold text-indigo-600">奇数個</span> ➔ 答えは <span class="font-black text-rose-600">マイナス（⧿）</span><br>・マイナスが <span class="font-bold text-indigo-600">偶数個</span> ➔ 答えは <span class="font-black text-sky-600">プラス（＋）</span><br>今回は ${minusCount}個 (${minusCount % 2 === 0 ? '偶数' : '奇数'}) なので、全体の符号は <span class="font-black text-indigo-600">${finalSign === '+' ? 'プラス' : 'マイナス'}</span> に決定・ロックします！`;
+            } 
+            else if (step === 3) {
+                const finalSign = minusCount % 2 === 0 ? '+' : '-';
+                let numExpr = `${Math.abs(prob.left)} ${isMult ? '×' : '÷'} ${Math.abs(prob.right)}`;
+                if (prob.extra) {
+                    numExpr += ` × ${Math.abs(prob.extra)}`;
+                }
+
+                exprEl.innerHTML = `<span class="text-slate-300 font-normal text-lg mr-2">符号: ${finalSign}</span> ( <span class="text-indigo-600 font-extrabold text-3xl">${numExpr}</span> )`;
+
+                textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ3: 数字だけの単純計算】</span><br>全体の符号はさきほど「${finalSign}」に固定しました。これでもうプラスマイナスのルールを考える必要はありません！<br>あとは数字の部分だけを抜き出して、小学校の計算をします：<br><span class="font-black text-indigo-600 text-base">${numExpr} = ${Math.abs(prob.answer)}</span>`;
+            } 
+            else if (step === 4) {
+                exprEl.innerHTML = `<span class="text-emerald-600 font-black text-4xl animate-bounce">${prob.answer}</span>`;
+
+                textBox.innerHTML = `<span class="font-bold text-emerald-600">【ステップ4: 完成！】</span><br>ステップ2で決めた符号「${minusCount % 2 === 0 ? '＋' : '⧿'}」と、ステップ3で計算した数字「${Math.abs(prob.answer)}」をドッキングさせます。<br>答えは <span class="font-extrabold text-lg text-emerald-600">${prob.answer}</span> になります！`;
+            }
+        }
+
+        function renderStage3Step(prob, step, canvas, textBox) {
+            const base = Math.abs(prob.base);
+            const exp = prob.exponent;
+            const hasParen = prob.hasParen;
+
+            let exprHtml = "";
+            
+            if (hasParen) {
+                if (step === 1) {
+                    exprHtml = `<span class="text-slate-500 font-bold">( - ${base} </span><span class="text-rose-600 font-black underline decoration-wavy decoration-rose-500 pb-1">)</span><span id="exp-badge" class="text-rose-600 font-black relative -top-3 left-0.5 text-base">${exp}</span>`;
+                } else if (step === 2) {
+                    exprHtml = `<span class="text-rose-600 font-black border-2 border-dashed border-rose-400 p-1.5 rounded-2xl bg-rose-50">( - ${base} )</span><span id="exp-badge" class="text-rose-600 font-black relative -top-3 left-0.5 text-base ml-1">${exp}</span>`;
+                } else if (step === 3) {
+                    const termsArr = Array(exp).fill(`(-${base})`);
+                    exprHtml = `<span class="text-rose-600 font-black text-2xl">${formatMathString(termsArr.join(' \\times '))}</span>`;
+                } else {
+                    exprHtml = `<span class="text-emerald-600 font-black text-3xl animate-bounce">${prob.answer}</span>`;
+                }
+            } else {
+                if (step === 1) {
+                    exprHtml = `<span class="text-slate-500 font-bold mr-2">-</span><span id="num-target" class="text-rose-600 font-black underline decoration-wavy decoration-rose-500 pb-1">${base}</span><span id="exp-badge" class="text-rose-600 font-black relative -top-3 left-0.5 text-base">${exp}</span>`;
+                } else if (step === 2) {
+                    exprHtml = `<span class="text-slate-500 font-extrabold text-3xl mr-3" title="範囲外">-</span><span class="text-rose-600 font-black border-2 border-dashed border-rose-400 p-1.5 rounded-2xl bg-rose-50">${base}</span><span id="exp-badge" class="text-rose-600 font-black relative -top-3 left-0.5 text-base ml-1">${exp}</span>`;
+                } else if (step === 3) {
+                    const termsArr = Array(exp).fill(base);
+                    exprHtml = `<span class="text-slate-500 font-black text-2xl mr-2">-</span><span class="text-slate-700 font-semibold text-2xl">(</span><span class="text-rose-600 font-black text-2xl">${termsArr.join(' × ')}</span><span class="text-slate-700 font-semibold text-2xl">)</span>`;
+                } else {
+                    exprHtml = `<span class="text-emerald-600 font-black text-3xl animate-bounce">${prob.answer}</span>`;
+                }
+            }
+
+            canvas.innerHTML = `
+                <div class="flex flex-col items-center gap-6 w-full py-4">
+                    <div id="expr-display" class="text-4xl font-extrabold tracking-wider">
+                        ${exprHtml}
+                    </div>
+                </div>
+            `;
+
+            if (hasParen) {
+                if (step === 1) {
+                    textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ1: 結合範囲の検知】</span><br>右上の指数（${exp}乗）は、物理的に「自分のすぐ左隣（もっとも近いモノ）」だけに影響を与えます。<br>この問題で、指数のすぐ左隣にあるのは <span class="font-bold text-rose-600">カッコ閉じ「 ) 」</span> です（波線の赤色部分）。`;
+                } else if (step === 2) {
+                    textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ2: カッコワンセットを包囲】</span><br>すぐ隣のカッコ閉じ「 ) 」を捕まえますが、カッコは開く「 ( 」と閉じる「 ) 」がワンセット！<br>したがって、カッコの中身全体 <span class="text-rose-600 font-extrabold">(${-base})</span> がすべて指数の影響範囲（赤枠で囲まれた部分）になります！`;
+                } else if (step === 3) {
+                    const termsArr = Array(exp).fill(`(-${base})`);
+                    textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ3: 式を展開して掛け算へ】</span><br>カッコの中身全体を ${exp}回 掛け合わせるので、すべてが指数の影響を受けます：<br><span class="font-black text-rose-600 text-lg">${formatMathString(termsArr.join(' \\times '))}</span>`;
+                } else {
+                    textBox.innerHTML = `<span class="font-bold text-emerald-600">【ステップ4: 計算完了！】</span><br>マイナスが ${exp}個（${exp % 2 === 0 ? '偶数' : '奇数'}個）あるため、符号は「${prob.answer > 0 ? '＋' : '⧿'}」になり、答えは <span class="font-extrabold text-lg text-emerald-600">${prob.answer}</span> になります！`;
+                }
+            } else {
+                if (step === 1) {
+                    textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ1: 結合範囲の検知】</span><br>右上の指数（${exp}乗）は、物理的に「自分のすぐ左隣（もっとも近いモノ）」だけに影響を与えます。<br>この問題で、指数のすぐ左隣にあるのは <span class="text-rose-600 font-extrabold">数字の「 ${base} 」</span> だけです（波線の赤色部分）。`;
+                } else if (step === 2) {
+                    textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ2: 届かないマイナス】</span><br>指数が届くのはすぐ隣の <span class="text-rose-600 font-extrabold">「 ${base} 」</span> （赤枠で囲まれた部分）だけです。<br>そこから離れた場所にある <span class="text-slate-500 font-bold">「マイナス」</span> （はっきりと見える灰色）は指数の範囲外です！よって、マイナスは計算されずにお留守番（そのまま放置）になります。`;
+                } else if (step === 3) {
+                    const termsArr = Array(exp).fill(base);
+                    textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ3: 式を展開して掛け算へ】</span><br>お留守番のマイナス（灰色）は外に置いたまま、影響範囲である数字「 ${base} 」（赤色）だけを掛け算の形に展開します：<br><span class="font-black text-rose-600 text-lg">- (${termsArr.join(' × ')})</span>`;
+                } else {
+                    textBox.innerHTML = `<span class="font-bold text-emerald-600">【ステップ4: 計算完了！】</span><br>展開したカッコ内を計算し、お留守番させていたマイナスを最後に付け直します。<br>答えは <span class="font-extrabold text-lg text-emerald-600">${prob.answer}</span> になります！`;
+                }
+            }
+        }
+
+        function renderStage4Step(prob, step, canvas, textBox) {
+            canvas.innerHTML = `
+                <div class="flex flex-col items-center gap-4 w-full">
+                    <div id="stage4-flow-display" class="text-lg font-black text-slate-800 tracking-wider bg-white border border-slate-200 p-3 rounded-xl w-full text-center">
+                        ${formatMathString(prob.expr)}
+                    </div>
+                </div>
+            `;
+
+            const flowDisplay = document.getElementById('stage4-flow-display');
+
+            let maxP = 0;
+            let bestPart = null;
+            prob.parts.forEach(p => {
+                if (p.priority && p.priority > maxP) {
+                    maxP = p.priority;
+                    bestPart = p;
+                }
+            });
+
+            if (step === 1) {
+                if (bestPart) {
+                    const highlightedExpr = prob.expr.replace(bestPart.text, `<span class="bg-amber-100 text-amber-700 px-2 py-0.5 rounded border border-amber-300 font-black">${bestPart.text}</span>`);
+                    flowDisplay.innerHTML = formatMathString(highlightedExpr);
+                    textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ1: 最初の最優先ポイント】</span><br>四則演算ルール「指数 ➔ 掛け算・割り算 ➔ 足し算・引き算」のルールにより、一番最初にするべき場所はここです！<br>${bestPart.stepExplanation}`;
+                }
+            } 
+            else if (step === 2) {
+                if (prob.nextStep) {
+                    flowDisplay.innerHTML = `${formatMathString(prob.nextStep.expr)}`;
+                    textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ2: 式をきれいに書き直す】</span><br>最初のステップを計算した結果で、式を一度置き換えてシンプルに書き直します。<br>式は <span class="font-black text-indigo-600">${formatMathString(prob.nextStep.expr)}</span> にシンプル化されました！`;
+                } else {
+                    flowDisplay.innerHTML = `${formatMathString(prob.lastStep.expr)}`;
+                    textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ2: 式をシンプル化】</span><br>式を計算したところ、残り一行の <span class="font-black text-indigo-600">${formatMathString(prob.lastStep.expr)}</span> までスッキリまとまりました！`;
+                }
+            } 
+            else if (step === 3) {
+                if (prob.nextStep) {
+                    let nextBestPart = null;
+                    let nextMaxP = 0;
+                    prob.nextStep.parts.forEach(p => {
+                        if (p.priority && p.priority > nextMaxP) {
+                            nextMaxP = p.priority;
+                            nextBestPart = p;
+                        }
+                    });
+
+                    if (nextBestPart) {
+                        const highlightedExpr = prob.nextStep.expr.replace(nextBestPart.text, `<span class="bg-amber-100 text-amber-700 px-2 py-0.5 rounded border border-amber-300 font-black">${nextBestPart.text}</span>`);
+                        flowDisplay.innerHTML = formatMathString(highlightedExpr);
+                        textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ3: 次の優先ポイント】</span><br>足し算よりも、かけ算を先に計算します！<br>${nextBestPart.stepExplanation}`;
+                    }
+                } else {
+                    flowDisplay.innerHTML = `${formatMathString(prob.lastStep.expr)}`;
+                    textBox.innerHTML = `<span class="font-bold text-indigo-900">【ステップ3: 最終計算に移行】</span><br>残りはこのたし算・ひき算だけです！<br>${prob.lastStep.stepExplanation}`;
+                }
+            } 
+            else if (step === 4) {
+                flowDisplay.innerHTML = `<span class="text-3xl font-black text-emerald-600 animate-bounce">${prob.lastStep.answer}</span>`;
+                textBox.innerHTML = `<span class="font-bold text-emerald-600">【ステップ4: 完成！】</span><br>すべてのパーツの計算が終わり、最終的な答えが出ました。<br>答えは <span class="font-extrabold text-lg text-emerald-600">${prob.lastStep.answer}</span> です！複雑な式も、ルール通り一箇所ずつ解きほぐせば確実に答えにたどりげます！`;
+            }
+        }
+    </script>
+</body>
+</html>
